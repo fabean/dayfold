@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Dayfold</string>
     <string name="wallpaper_description">Rotate photos from an Immich album on unlock or on a timer.</string>
+    <string name="next_wallpaper">Next wallpaper</string>
 </resources>

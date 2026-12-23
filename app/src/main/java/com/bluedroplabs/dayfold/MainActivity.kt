@@ -1,6 +1,16 @@
 package com.bluedroplabs.dayfold
 
 import android.app.Application
+import android.app.TimePickerDialog
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
 import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Intent
@@ -68,7 +78,7 @@ class DayfoldModel(app: Application) : AndroidViewModel(app), SharedPreferences.
     val library = Library(app)
     var state by mutableStateOf(library.read())
     var albums by mutableStateOf<List<Album>?>(null)
-    var picking by mutableStateOf(state.album.isEmpty())
+    var picking by mutableStateOf(state.selection.day.isEmpty())
     var message by mutableStateOf("")
     var busy by mutableStateOf("")
     private var task: Job? = null
@@ -116,9 +126,13 @@ class DayfoldModel(app: Application) : AndroidViewModel(app), SharedPreferences.
         albums = withContext(Dispatchers.IO) { library.albums() }
     }
 
-    fun sync(id: String? = null) = runTask("Checking album") {
+    fun sync(id: Selection? = null) = runTask("Checking albums") {
         withContext(Dispatchers.IO) { library.sync(id) { busy = it } }
         picking = false
+    }
+
+    fun filter(value: Orientation) = runTask("Checking photo sizes") {
+        withContext(Dispatchers.IO) { library.orientation(value) }
     }
 
     fun cancel() { task?.cancel() }
@@ -134,8 +148,19 @@ class DayfoldModel(app: Application) : AndroidViewModel(app), SharedPreferences.
 private fun Dayfold(vm: DayfoldModel = viewModel()) {
     val state = vm.state
     var logout by remember { mutableStateOf(false) }
-    val back = vm.picking && state.album.isNotEmpty()
-    val goBack = { vm.picking = false; vm.message = "" }
+    var photos by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(state.selection.scheduled) {
+        vm.state = vm.library.read()
+        val clock = if (state.selection.scheduled) vm.viewModelScope.launch {
+            while (isActive) {
+                delay(state.hours.untilNextMinute())
+                vm.state = vm.library.read()
+            }
+        } else null
+        onPauseOrDispose { clock?.cancel() }
+    }
+    val back = photos || vm.picking && state.selection.day.isNotEmpty()
+    val goBack = { photos = false; vm.picking = false; vm.message = "" }
     BackHandler(back && vm.busy.isEmpty(), onBack = goBack)
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
@@ -167,14 +192,15 @@ private fun Dayfold(vm: DayfoldModel = viewModel()) {
             when {
                 state.server.isEmpty() -> SignIn(vm)
                 vm.picking -> Albums(vm)
-                else -> Dashboard(vm, state)
+                photos -> Photos(vm, state)
+                else -> Dashboard(vm, state) { photos = true }
             }
         }
     }
     if (logout) AlertDialog(
         onDismissRequest = { logout = false }, title = { Text("Sign out of Immich?") },
         text = { Text("This removes the downloaded photos and stops rotation. An active Dayfold wallpaper will turn solid until you choose another album.") },
-        confirmButton = { TextButton(onClick = { logout = false; vm.logout() }) { Text("Sign out") } },
+        confirmButton = { TextButton(onClick = { logout = false; photos = false; vm.logout() }) { Text("Sign out") } },
         dismissButton = { TextButton(onClick = { logout = false }) { Text("Cancel") } }
     )
 }
@@ -217,7 +243,7 @@ private fun SignIn(vm: DayfoldModel) {
         Spacer(Modifier.height(23.dp))
         Heading("Connect to Immich")
         Spacer(Modifier.height(6.dp))
-        Note("Choose an album to rotate on your wallpaper, even when you’re offline.")
+        Note("Rotate photos from your albums on your wallpaper, even when you’re offline.")
         Spacer(Modifier.height(20.dp))
         Row(full.background(Color(0xffece7e4), CircleShape).padding(4.dp)) {
             listOf("Email", "API key").forEachIndexed { i, title ->
@@ -251,39 +277,129 @@ private fun SignIn(vm: DayfoldModel) {
 }
 
 @Composable
-private fun Albums(vm: DayfoldModel) {
+private fun Choice(labels: List<String>, selected: Int, select: (Int) -> Unit) {
+    Row(full.background(Color(0xffece7e4), CircleShape).padding(4.dp)) {
+        labels.forEachIndexed { i, label ->
+            val checked = i == selected
+            Box(Modifier.weight(1f).clip(CircleShape)
+                .background(if (checked) Color.White else Color.Transparent)
+                .selectable(checked, role = Role.Tab) { select(i) }
+                .heightIn(min = 42.dp), contentAlignment = Alignment.Center) {
+                Text(label, color = if (checked) Plum else Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.Albums(vm: DayfoldModel) {
     var query by remember { mutableStateOf("") }
+    var night by remember { mutableStateOf(false) }
+    var dayIds by remember { mutableStateOf(vm.state.selection.day) }
+    var nightIds by remember { mutableStateOf(vm.state.selection.night) }
     val albums = vm.albums.orEmpty()
     val enabled = vm.busy.isEmpty()
+    val selected = if (night) nightIds else dayIds
     Row(full, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { Heading("Choose an album") }
+        Box(Modifier.weight(1f)) { Heading("Choose albums") }
         IconButton(onClick = vm::loadAlbums, enabled = enabled) { Icon(Icons.Outlined.Refresh, "Refresh albums") }
     }
-    Note("Dayfold saves a local copy of each photo for offline rotation. Videos are skipped.",
+    Note(if (night) "Optional. Pick night albums, or clear them to use the daytime photos around the clock."
+        else "Combine albums in one rotation. Shared photos appear once. Videos are skipped.",
         Modifier.padding(top = 6.dp, bottom = 16.dp))
-    if (albums.size > 6) {
-        Field("Search albums", query, KeyboardType.Text) { query = it }
-        Spacer(Modifier.height(14.dp))
-    }
+    Choice(listOf("Day · ${dayIds.size}", "Night · ${nightIds.size}"), if (night) 1 else 0) { night = it == 1 }
+    if (albums.size > 6) Field("Search albums", query, KeyboardType.Text) { query = it }
     if (albums.isEmpty() && enabled && vm.message.isBlank()) Note("Create an album in Immich, then refresh this list.")
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(albums.filter { it.name.contains(query, ignoreCase = true) }, key = { it.id }) { album ->
-            Row(full.clip(Corners).background(Color.White).clickable(enabled = enabled) { vm.sync(album.id) }
-                .padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+            val checked = album.id in selected
+            Row(full.clip(Corners).background(if (checked) Tint else Color.White)
+                .toggleable(checked, enabled, role = Role.Checkbox) { include ->
+                    val ids = if (include) selected + album.id else selected - album.id
+                    if (night) nightIds = ids else dayIds = ids
+                }.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                 val thumb = Modifier.size(58.dp).clip(RoundedCornerShape(12.dp))
                 val cover by produceState<ImageBitmap?>(null, album.cover) {
                     value = withContext(Dispatchers.IO) {
                         album.cover?.let { runCatching { vm.library.cover(it)?.asImageBitmap() }.getOrNull() }
                     }
                 }
-                cover?.let { Image(it, null, thumb, contentScale = ContentScale.Crop) }
-                    ?: Landscape(thumb)
+                cover?.let { Image(it, null, thumb, contentScale = ContentScale.Crop) } ?: Landscape(thumb)
                 Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
                     Text(album.name, fontWeight = FontWeight.SemiBold)
                     Note(if (album.count == 1) "1 item" else "${album.count} items")
                 }
-                Icon(if (album.id == vm.state.album) Icons.Outlined.Check else Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                    null, tint = Plum)
+                Checkbox(checked, onCheckedChange = null)
+            }
+        }
+    }
+    val available = albums.map { it.id }.toSet()
+    val selection = Selection(dayIds.filter { it in available }, nightIds.filter { it in available })
+    if (nightIds.isNotEmpty()) TextButton(onClick = { nightIds = emptyList() }, enabled = enabled) {
+        Text("Clear night albums")
+    }
+    if (selection.day.isEmpty()) Note("Select at least one daytime album.", Modifier.padding(bottom = 8.dp))
+    Action("Save albums", enabled && selection.day.isNotEmpty()) { vm.sync(selection) }
+    Spacer(Modifier.height(14.dp))
+}
+
+@Composable
+private fun Photos(vm: DayfoldModel, state: LibraryState) {
+    var hiddenOnly by remember { mutableStateOf(false) }
+    val hidden = state.allFiles.filter { it.assetId() in state.excluded }
+    Heading("Manage photos")
+    Note("Tap a photo to exclude it from both rotations. Tap again to restore it. Your Immich albums stay unchanged.",
+        Modifier.padding(vertical = 12.dp))
+    Choice(listOf("All · ${state.allFiles.size}", "Excluded · ${hidden.size}"), if (hiddenOnly) 1 else 0) {
+        hiddenOnly = it == 1
+    }
+    if (hiddenOnly && hidden.isEmpty()) Note("No photos excluded.", Modifier.padding(top = 16.dp))
+    LazyVerticalGrid(GridCells.Fixed(3), contentPadding = PaddingValues(vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        items(if (hiddenOnly) hidden else state.allFiles, key = { it }) { file ->
+            val photo by produceState<ImageBitmap?>(null, file) {
+                value = withContext(Dispatchers.IO) {
+                    decodePhoto(File(vm.library.folder, file), 240, 300)?.asImageBitmap()
+                }
+            }
+            val excluded = file.assetId() in state.excluded
+            Box(Modifier.aspectRatio(.78f).clip(RoundedCornerShape(12.dp)).background(Tint)
+                .toggleable(!excluded, role = Role.Checkbox) { vm.library.exclude(file, !it) }) {
+                photo?.let { Image(it, "Photo ${state.allFiles.indexOf(file) + 1}", Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop) }
+                if (excluded) Box(Modifier.fillMaxSize().background(Ink.copy(alpha = .64f)))
+                Icon(if (excluded) Icons.Outlined.Close else Icons.Outlined.Check,
+                    if (excluded) "Excluded" else "Included",
+                    Modifier.align(Alignment.TopEnd).padding(7.dp).background(if (excluded) Ink else Plum, CircleShape)
+                        .padding(4.dp).size(15.dp), tint = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Schedule(vm: DayfoldModel, s: LibraryState) {
+    val context = LocalContext.current
+    val clock24 = android.text.format.DateFormat.is24HourFormat(context)
+    val format = DateTimeFormatter.ofPattern(if (clock24) "HH:mm" else "h:mm a")
+    Column(full.clip(Corners).background(Color.White)) {
+        listOf(true, false).forEach { day ->
+            val minute = if (day) s.hours.day else s.hours.night
+            Row(full.clickable {
+                TimePickerDialog(context, { _, h, m ->
+                    val value = h * 60 + m
+                    if (value == (if (day) s.hours.night else s.hours.day)) {
+                        vm.message = "Choose different start times for day and night."
+                    } else {
+                        vm.message = ""
+                        vm.library.hours(if (day) s.hours.copy(day = value) else s.hours.copy(night = value))
+                    }
+                }, minute / 60, minute % 60, clock24).show()
+            }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (day) "Day starts" else "Night starts", Modifier.weight(1f))
+                Text(LocalTime.ofSecondOfDay(minute * 60L).format(format), color = Plum, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Plum)
             }
         }
     }
@@ -299,7 +415,7 @@ private fun Toggle(label: String, checked: Boolean, change: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun Dashboard(vm: DayfoldModel, s: LibraryState) {
+private fun Dashboard(vm: DayfoldModel, s: LibraryState, manage: () -> Unit) {
     val context = LocalContext.current
     val component = ComponentName(context, DayfoldWallpaper::class.java)
     var active by remember { mutableStateOf(false) }
@@ -318,14 +434,21 @@ private fun Dashboard(vm: DayfoldModel, s: LibraryState) {
     val library = vm.library
     Column(full.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Box(full.height(244.dp).clip(RoundedCornerShape(24.dp)).background(Ink)) {
-            photo?.let { Image(it, "Wallpaper preview", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            Crossfade(photo, animationSpec = tween(FADE_MS), label = "Photo change") { bitmap ->
+                bitmap?.let { Image(it, "Wallpaper preview", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            }
+            if (s.selection.scheduled) {
+                Text(if (s.isNight) "Night" else "Day", color = Color.White, fontSize = 14.sp,
+                    modifier = Modifier.padding(16.dp).background(Ink.copy(alpha = .75f), CircleShape)
+                        .padding(horizontal = 14.dp, vertical = 6.dp))
+            }
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
                 0.25f to Color.Transparent, 1f to Color(0xe6151324))))
             Row(Modifier.align(Alignment.BottomStart).padding(20.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(s.name, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, color = Color.White)
-                    Text(if (available) "Photo ${s.index + 1} of ${s.files.size}" else "No photos in this album",
+                    Text(if (available) "Photo ${s.index + 1} of ${s.files.size}" else "No matching photos",
                         color = Color.White, fontSize = 14.sp)
                 }
                 if (s.files.size > 1) FilledTonalButton(
@@ -339,18 +462,29 @@ private fun Dashboard(vm: DayfoldModel, s: LibraryState) {
             }
         }
         Row(full, horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = vm::loadAlbums, enabled = enabled) { Text("Change album") }
+            TextButton(onClick = vm::loadAlbums, enabled = enabled) { Text("Albums") }
+            TextButton(onClick = manage, enabled = enabled) { Text("Manage photos") }
             TextButton(onClick = { vm.sync() }, enabled = enabled) {
                 Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Sync now")
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Choice(Orientation.entries.map { it.label }, s.orientation.ordinal) {
+            if (enabled) vm.filter(Orientation.entries[it])
+        }
+        if (!available) Note("Try All, restore excluded photos, or select another album.", Modifier.padding(top = 8.dp))
+        if (s.selection.scheduled) {
+            Spacer(Modifier.height(14.dp))
+            Schedule(vm, s)
+        }
+        Spacer(Modifier.height(18.dp))
         Text("Rotation", fontWeight = FontWeight.Bold, fontSize = 21.sp)
         Spacer(Modifier.height(12.dp))
         Column(full.clip(Corners).background(Color.White)) {
             Toggle("On every unlock", s.unlock) { library.settings(it, s.timer, s.minutes, s.shuffle) }
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Paper, thickness = 2.dp)
+            Toggle("Double-tap wallpaper", s.doubleTap) { library.doubleTap(it) }
             HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Paper, thickness = 2.dp)
             Toggle("On a timer", s.timer) { library.settings(s.unlock, it, s.minutes, s.shuffle) }
             if (s.timer) {
@@ -373,6 +507,8 @@ private fun Dashboard(vm: DayfoldModel, s: LibraryState) {
                     .onFailure { vm.message = "Open wallpaper settings and select Dayfold." }
             }
         }
+        Note("Double-tap an empty area of your home screen, or add the Dayfold Next wallpaper widget.",
+            Modifier.padding(top = 14.dp))
         if (s.syncError.isNotEmpty()) Text(s.syncError, color = MaterialTheme.colorScheme.error,
             modifier = Modifier.padding(top = 12.dp))
         val synced = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(s.synced))

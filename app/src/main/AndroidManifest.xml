@@ -23,6 +23,12 @@
             </intent-filter>
             <meta-data android:name="android.service.wallpaper" android:resource="@xml/wallpaper"/>
         </service>
+        <receiver android:name=".NextWidget" android:exported="false" android:label="@string/next_wallpaper">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/next_widget"/>
+        </receiver>
         <service android:name=".AlbumJob" android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="true"/>
     </application>

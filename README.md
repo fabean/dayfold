@@ -6,13 +6,25 @@ Dayfold is a native Kotlin and Jetpack Compose live wallpaper for Android 9 or n
 
 1. Install the APK and open Dayfold.
 2. Enter your Immich URL, such as `https://photos.example.org`. An optional trailing `/api` is accepted. Use your Immich email and password, or choose **API key**. For an SSO-only account, create a key in Immich with `album.read`, `asset.read` and `asset.view`.
-3. Select an album. Keep the app open for the initial download. Dayfold saves Immich's preview resolution for each available still photo in app-private storage. This needs enough free space for both albums when switching. Videos, locked, hidden and trashed assets are skipped.
-4. Enable **On every unlock**, **On a timer**, or both. Tap the interval to choose 1–10,080 minutes. An unlock or **Next** restarts the timer. Shuffle avoids immediate repeats when there are at least two photos.
+3. Select one or more albums under **Day**. To use a different set at night, choose albums under **Night**. Tap **Save albums** and keep the app open for the initial sync. Dayfold downloads each distinct photo once. Your previous collection stays on disk until the new one is ready.
+4. When night albums are selected, tap **Day starts** and **Night starts** to adjust the default 7 AM and 8 PM boundaries in the phone’s local time. Clear night albums to use the daytime rotation around the clock.
 5. Tap **Set live wallpaper** and confirm in Android. The system decides which screens are available. Anyone who can see your lock screen can see photos you put there.
 
-Rotation works offline. While hidden, the wallpaper sleeps and catches up on elapsed intervals when visible again. Unlock rotation uses Android's user-present event while Dayfold is active. Device lock settings and vendor behavior can affect event delivery.
+## Rotate and filter
 
-**Sync now** refreshes the current album. Android also schedules a refresh about every six hours on unmetered networks, subject to system power and scheduling limits. A complete successful sync removes obsolete local copies. An interrupted download keeps the last complete album. An empty album after refresh gives a solid background.
+- **Double-tap wallpaper** is on by default. Tap an empty part of the home screen twice to advance. Some launchers reserve this gesture or do not pass touches to live wallpapers. You can turn it off independently of other triggers.
+- To add the **Next wallpaper** widget, long-press a free area of your home screen, open Widgets, then drag the Dayfold widget into place. It works offline.
+- Enable **On every unlock**, **On a timer**, or both. Tap the interval to choose 1–10,080 minutes. Manually advancing or unlocking with the unlock trigger enabled restarts the timer. Shuffle avoids immediate repeats when possible.
+- Photo changes crossfade for 550 ms. Android's disabled system animations setting skips the fade. At least two eligible photos are needed to advance.
+- **Portrait** and **Landscape** use the dimensions of the cached preview. **All** also includes squares. **Manage photos** lets you exclude or restore individual photos in both rotations. The choices stay on the phone and survive resyncs. An empty rotation shows a solid background until there is a matching photo again.
+
+Dayfold uses private local copies of Immich's preview images. Videos, locked, hidden and trashed assets are skipped. Rotation works offline. While hidden, the wallpaper sleeps and catches up on elapsed intervals and day/night changes when visible again. Unlock rotation uses Android's user-present event while Dayfold is active. Device lock settings and vendor behavior can affect event delivery.
+
+**Sync now** refreshes both groups. Android also schedules a photo refresh about every six hours on unmetered networks, subject to system power and scheduling limits. This only syncs photos. Dayfold has no automatic app updater. Successful syncs remove obsolete local files. A failed download keeps the last complete collection.
+
+## Upgrading from 0.1
+
+Install the new APK over the previous version using the same signing key. The original album becomes the daytime rotation with no night schedule. The login, downloaded previews, current photo and rotation settings carry over. Do not uninstall first if you want to keep this data.
 
 ## Privacy and compatibility
 
@@ -35,4 +47,7 @@ The local build is non-debuggable and signed with the machine's Android debug ke
 
 ## Verification
 
-The unit tests use a local HTTP fixture. For a device check, choose an album with three distinct photos and a video. Set a one-minute timer and apply Dayfold. Disconnect the server and check a visible timed transition, then lock and unlock the device. Verify one advance per unlock. Reconnect and try a failed album switch, a successful switch and sign-out. Confirm older images no longer appear after the successful switch.
+Unit tests cover the Immich client with a local HTTP fixture, album merging, schedule boundaries, orientation, exclusions and gesture handling. For a device check, choose an album with three distinct photos and a video. Set a one-minute timer and apply Dayfold. Disconnect the server and check a visible timed transition, then lock and unlock the device. Verify one advance per unlock. Reconnect and try a failed album switch, a successful switch and sign-out. Confirm older images no longer appear after the successful switch.
+
+
+To check interactive controls, add the home screen widget and test a single tap, double-tap, swipe and widget press offline. Verify a single advance and a smooth fade for the double-tap and widget only. Disable the gesture and repeat. Select two overlapping albums and a different night group, verify the unique counts, then exclude a photo and restore it under **Manage photos**. Confirm a day/night boundary change offline.

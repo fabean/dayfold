@@ -23,6 +23,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlin.random.Random
+import java.time.LocalTime
 
 private object Credentials {
     private const val alias = "dayfold.session"
@@ -52,10 +53,11 @@ private object Credentials {
 }
 
 data class LibraryState(
-    val server: String = "", val album: String = "", val name: String = "",
-    val files: List<String> = emptyList(), val index: Int = 0, val changed: Long = 0,
-    val unlock: Boolean = true, val timer: Boolean = false, val minutes: Int = 30,
-    val shuffle: Boolean = false, val synced: Long = 0, val syncError: String = ""
+    val server: String, val selection: Selection, val name: String, val files: List<String>,
+    val allFiles: List<String>, val index: Int, val changed: Long,
+    val unlock: Boolean, val timer: Boolean, val minutes: Int, val shuffle: Boolean,
+    val doubleTap: Boolean, val orientation: Orientation, val excluded: Set<String>,
+    val hours: Hours, val isNight: Boolean, val synced: Long, val syncError: String
 ) {
     val current get() = files.getOrNull(index)
     val period get() = minutes * 60_000L
@@ -86,15 +88,75 @@ class Library(context: Context) {
     val folder = File(app.noBackupFilesDir, "wallpapers")
     private val jobs = app.getSystemService(JobScheduler::class.java)
 
+    private fun list(key: String) = prefs.getString(key, "")!!.split(',').filter { it.isNotEmpty() }
+    private fun set(key: String) = prefs.getStringSet(key, emptySet())!!
+
     fun read() = synchronized(rotationLock) {
+        // Version 1 already used "album" and "files" for the single daytime album.
+        val selection = Selection(list("album"), list("nightAlbum"))
+        val hours = Hours(prefs.getInt("dayStart", 420), prefs.getInt("nightStart", 1200))
+        val night = selection.scheduled && hours.isNight(LocalTime.now())
+        val dayFiles = list("files")
+        val nightFiles = list("nightFiles")
+        val active = if (night) nightFiles else dayFiles
+        val orientation = Orientation.valueOf(prefs.getString("orientation", "ALL")!!)
+        val excluded = set("excluded")
+        val files = eligible(active, excluded, orientation, set("portraits"), set("landscapes"))
+        val current = prefs.getString("current", null) ?: dayFiles.getOrNull(prefs.getInt("index", 0))
         LibraryState(
-            prefs.getString("server", "")!!, prefs.getString("album", "")!!,
-            prefs.getString("name", "")!!, prefs.getString("files", "")!!.split(',').filter { it.isNotEmpty() },
-            prefs.getInt("index", 0), prefs.getLong("changed", 0),
-            prefs.getBoolean("unlock", true), prefs.getBoolean("timer", false),
-            prefs.getInt("minutes", 30), prefs.getBoolean("shuffle", false),
-            prefs.getLong("synced", 0), prefs.getString("syncError", "")!!
+            prefs.getString("server", "")!!, selection,
+            prefs.getString(if (night) "nightName" else "name", "")!!, files,
+            (dayFiles + nightFiles).distinct(), files.indexOf(current).coerceAtLeast(0),
+            prefs.getLong("changed", 0), prefs.getBoolean("unlock", true),
+            prefs.getBoolean("timer", false), prefs.getInt("minutes", 30),
+            prefs.getBoolean("shuffle", false), prefs.getBoolean("doubleTap", true),
+            orientation, excluded, hours, night, prefs.getLong("synced", 0),
+            prefs.getString("syncError", "")!!
         )
+    }
+
+    fun doubleTap(enabled: Boolean) = prefs.edit { putBoolean("doubleTap", enabled) }
+
+    fun hours(hours: Hours) = prefs.edit {
+        putInt("dayStart", hours.day)
+        putInt("nightStart", hours.night)
+    }
+
+    fun exclude(file: String, exclude: Boolean) = synchronized(rotationLock) {
+        val id = file.assetId()
+        val excluded = set("excluded")
+        prefs.edit { putStringSet("excluded", if (exclude) excluded + id else excluded - id) }
+    }
+
+    private fun classify(files: List<String>): Pair<Set<String>, Set<String>> {
+        val portraits = mutableSetOf<String>()
+        val landscapes = mutableSetOf<String>()
+        val known = set("classified")
+        val tall = set("portraits")
+        val wide = set("landscapes")
+        for (file in files) {
+            if (file in known) {
+                if (file in tall) portraits.add(file)
+                if (file in wide) landscapes.add(file)
+                continue
+            }
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(File(folder, file).path, options)
+            if (options.outHeight > options.outWidth) portraits.add(file)
+            if (options.outWidth > options.outHeight) landscapes.add(file)
+        }
+        return portraits to landscapes
+    }
+
+    suspend fun orientation(value: Orientation) = syncLock.withLock {
+        val files = read().allFiles
+        val (tall, wide) = classify(files)
+        prefs.edit {
+            putStringSet("classified", files.toSet())
+            putStringSet("portraits", tall)
+            putStringSet("landscapes", wide)
+            putString("orientation", value.name)
+        }
     }
 
     fun settings(unlock: Boolean, timer: Boolean, minutes: Int, shuffle: Boolean) {
@@ -120,7 +182,7 @@ class Library(context: Context) {
         val steps = if (timed) (now - s.changed) / s.period else 1L
         if (steps < 1) return@synchronized
         prefs.edit {
-            putInt("index", nextIndex(s.index, s.files.size, s.shuffle, steps))
+            putString("current", s.files[nextIndex(s.index, s.files.size, s.shuffle, steps)])
             putLong("changed", if (timed) s.changed + steps * s.period else now)
         }
     }
@@ -173,14 +235,27 @@ class Library(context: Context) {
         jobs.schedule(job)
     }
 
-    suspend fun sync(selected: String? = null, progress: (String) -> Unit = {}) = syncLock.withLock {
+    suspend fun sync(selected: Selection? = null, progress: (String) -> Unit = {}) = syncLock.withLock {
         val initial = read()
-        val id = selected ?: initial.album.ifEmpty { return@withLock }
+        val selection = selected ?: initial.selection
+        if (selection.day.isEmpty()) return@withLock
         val api = client()
-        val (name, photos) = api.photos(id)
-        if (photos.isEmpty() && id != initial.album) throw Problem("This album has no available photos. Choose another album.")
+        val albums = selection.ids.associateWith { id ->
+            currentCoroutineContext().ensureActive()
+            api.photos(id)
+        }
+        val (day, night) = selection.merge(albums.mapValues { it.value.second }) { it.id }
+        if (selected != null && (day.isEmpty() || (selection.scheduled && night.isEmpty()))) {
+            throw Problem("Each rotation needs at least one available photo.")
+        }
+        val photos = (day + night).distinctBy { it.id }
+        fun title(ids: List<String>) = when (ids.size) {
+            0 -> ""
+            1 -> albums.getValue(ids.single()).first
+            else -> "${ids.size} albums"
+        }
         folder.mkdirs()
-        val files = ArrayList<String>()
+        val files = linkedMapOf<String, String>()
         val partial = File(folder, ".incoming")
         try {
             photos.forEachIndexed { i, photo ->
@@ -196,23 +271,31 @@ class Library(context: Context) {
                     if (options.outWidth <= 0 || options.outHeight <= 0) throw Problem("Immich returned an unreadable photo. Try again.")
                     if (!partial.renameTo(file)) throw IOException("Could not save photo")
                 }
-                files.add(file.name)
+                files[photo.id] = file.name
             }
+            val (tall, wide) = classify(files.values.toList())
             currentCoroutineContext().ensureActive()
-            // Publish only a complete album. A failed refresh leaves the active files in place.
+            // Publish both groups together only after every preview is available.
             synchronized(rotationLock) {
                 val old = read()
-                val keep = if (old.album == id) files.indexOf(old.current) else -1
+                val keep = files[old.current?.assetId()]
                 val now = System.currentTimeMillis()
-                val ok = prefs.edit().putString("album", id).putString("name", name)
-                    .putString("files", files.joinToString(",")).putInt("index", keep.coerceAtLeast(0))
-                    .putLong("changed", if (keep >= 0) old.changed else now)
+                val ok = prefs.edit()
+                    .putString("album", selection.day.joinToString(","))
+                    .putString("nightAlbum", selection.night.joinToString(","))
+                    .putString("name", title(selection.day)).putString("nightName", title(selection.night))
+                    .putString("files", day.joinToString(",") { files.getValue(it.id) })
+                    .putString("nightFiles", night.joinToString(",") { files.getValue(it.id) })
+                    .putStringSet("portraits", tall).putStringSet("landscapes", wide)
+                    .putStringSet("classified", files.values.toSet())
+                    .putString("current", keep).remove("index")
+                    .putLong("changed", if (keep != null) old.changed else now)
                     .putLong("synced", now).remove("syncError").commit()
-                if (!ok) throw IOException("Could not save album")
+                if (!ok) throw IOException("Could not save albums")
             }
             if (selected != null) schedule()
         } finally {
-            val live = read().files.toSet()
+            val live = read().allFiles.toSet()
             folder.listFiles()?.forEach { if (it.name !in live) it.delete() }
         }
     }
