@@ -1,0 +1,27 @@
+Categories:
+  - Wallpaper
+License: GPL-3.0-only
+SourceCode: https://github.com/fabean/dayfold
+IssueTracker: https://github.com/fabean/dayfold/issues
+Changelog: https://github.com/fabean/dayfold/releases
+
+AutoName: Dayfold
+
+RepoType: git
+Repo: https://github.com/fabean/dayfold.git
+Binaries: https://github.com/fabean/dayfold/releases/download/v%v/Dayfold-%v.apk
+
+Builds:
+  - versionName: 0.3.0
+    versionCode: 3
+    commit: v0.3.0
+    subdir: app
+    gradle:
+      - yes
+
+AllowedAPKSigningKeys: 37afb495b57b00e8d3df617bbd40637a86347c6fa77197dc80ab681f1b1b7f83
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 0.3.0
+CurrentVersionCode: 3

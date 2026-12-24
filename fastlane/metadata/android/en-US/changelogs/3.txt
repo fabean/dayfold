@@ -1,0 +1,1 @@
+First release signed with Dayfold’s long-term Android key. If you installed a test build, you’ll need to uninstall it once, then sign in and choose your albums again. Future releases will use this same signing key. This release also supports independent verification of the APK from source.
