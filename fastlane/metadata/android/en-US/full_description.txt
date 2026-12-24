@@ -1,0 +1,13 @@
+Wake up to a favorite photo, then double-tap your home screen to see the next one. Dayfold turns your Immich albums into a live wallpaper that works offline.
+
+Choose one album or combine several. A photo that appears in multiple albums only shows up once in each rotation. Pick a separate set for nighttime and choose when each set starts.
+
+• Change photos on unlock, on a timer, or both.
+• Double-tap an empty spot on your home screen or use the Next wallpaper widget.
+• Shuffle your photos or step through them in order with a gentle fade.
+• Show portraits, landscapes, or everything.
+• Exclude a photo and bring it back later without editing your Immich albums.
+
+Dayfold connects directly to your Immich server and saves photo previews in private storage on your phone. It checks for album changes about every six hours on unmetered networks. You can also sync manually. No ads or analytics.
+
+You’ll need Android 9 or newer and an Immich account. Enter your server address, then sign in with your email and password or an Immich API key. Some launchers reserve the double-tap gesture. Lock screen support depends on your device.

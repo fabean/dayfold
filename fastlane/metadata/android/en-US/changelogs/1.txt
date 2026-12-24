@@ -1,0 +1,1 @@
+Connect to Immich, save an album for offline use, and rotate your wallpaper on unlock or on a timer.

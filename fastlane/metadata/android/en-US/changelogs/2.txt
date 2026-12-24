@@ -1,0 +1,1 @@
+Combine multiple Immich albums and choose a different set for nighttime. Double-tap the wallpaper or tap the new home screen widget to advance with a gentle fade. Filter by orientation and exclude individual photos without changing your Immich library.

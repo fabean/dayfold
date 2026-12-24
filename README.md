@@ -1,10 +1,18 @@
 # Dayfold
 
-Dayfold is a native Kotlin and Jetpack Compose live wallpaper for Android 9 or newer. It runs independently of the Keel game engine.
+Dayfold turns your Immich albums into a live wallpaper for Android 9 and newer. Pick a daytime collection, set a different one for night, and double-tap the wallpaper to change photos. Once your albums have synced, the rotation works offline.
+
+<p>
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="30%" alt="Wallpaper preview and rotation controls">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="30%" alt="Album selection for day and night">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="30%" alt="Exclude or restore individual photos">
+</p>
+
+[Releases](https://github.com/fabean/dayfold/releases) · [Store listing](fastlane/metadata/android/en-US/) · [Screenshot credits](SCREENSHOTS.md)
 
 ## Use it
 
-1. Install the APK and open Dayfold.
+1. Install the APK from the [release page](https://github.com/fabean/dayfold/releases) and open Dayfold. The v0.2.0 prerelease uses the local testing key.
 2. Enter your Immich URL, such as `https://photos.example.org`. An optional trailing `/api` is accepted. Use your Immich email and password, or choose **API key**. For an SSO-only account, create a key in Immich with `album.read`, `asset.read` and `asset.view`.
 3. Select one or more albums under **Day**. To use a different set at night, choose albums under **Night**. Tap **Save albums** and keep the app open for the initial sync. Dayfold downloads each distinct photo once. Your previous collection stays on disk until the new one is ready.
 4. When night albums are selected, tap **Day starts** and **Night starts** to adjust the default 7 AM and 8 PM boundaries in the phone’s local time. Clear night albums to use the daytime rotation around the clock.
@@ -49,5 +57,8 @@ The local build is non-debuggable and signed with the machine's Android debug ke
 
 Unit tests cover the Immich client with a local HTTP fixture, album merging, schedule boundaries, orientation, exclusions and gesture handling. For a device check, choose an album with three distinct photos and a video. Set a one-minute timer and apply Dayfold. Disconnect the server and check a visible timed transition, then lock and unlock the device. Verify one advance per unlock. Reconnect and try a failed album switch, a successful switch and sign-out. Confirm older images no longer appear after the successful switch.
 
-
 To check interactive controls, add the home screen widget and test a single tap, double-tap, swipe and widget press offline. Verify a single advance and a smooth fade for the double-tap and widget only. Disable the gesture and repeat. Select two overlapping albums and a different night group, verify the unique counts, then exclude a photo and restore it under **Manage photos**. Confirm a day/night boundary change offline.
+
+## License
+
+Dayfold is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). Third-party components retain their respective licenses. See [screenshot credits](SCREENSHOTS.md) for the photographs used in the store listing.
