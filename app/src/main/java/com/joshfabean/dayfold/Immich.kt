@@ -1,4 +1,4 @@
-package com.bluedroplabs.dayfold
+package com.joshfabean.dayfold
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType

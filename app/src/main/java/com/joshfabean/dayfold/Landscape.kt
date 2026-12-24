@@ -1,4 +1,4 @@
-package com.bluedroplabs.dayfold
+package com.joshfabean.dayfold
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable

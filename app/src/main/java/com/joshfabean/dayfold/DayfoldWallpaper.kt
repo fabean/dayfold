@@ -1,4 +1,4 @@
-package com.bluedroplabs.dayfold
+package com.joshfabean.dayfold
 
 import android.animation.ValueAnimator
 import android.app.WallpaperManager

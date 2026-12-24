@@ -1,4 +1,4 @@
-package com.bluedroplabs.dayfold
+package com.joshfabean.dayfold
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -22,6 +22,6 @@ class NextWidget : AppWidgetProvider() {
     }
 
     private companion object {
-        const val NEXT = "com.bluedroplabs.dayfold.NEXT"
+        const val NEXT = "com.joshfabean.dayfold.NEXT"
     }
 }

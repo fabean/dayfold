@@ -12,7 +12,7 @@ Dayfold turns your Immich albums into a live wallpaper for Android 9 and newer. 
 
 ## Use it
 
-1. Install the APK from the [latest release](https://github.com/fabean/dayfold/releases/latest) and open Dayfold. If you installed a test build, read [Upgrading](#upgrading) first.
+1. Install the APK from the [latest release](https://github.com/fabean/dayfold/releases/latest) and open Dayfold. If you installed 0.3.0 or earlier, read [Upgrading](#upgrading) first.
 2. Enter your Immich URL, such as `https://photos.example.org`. An optional trailing `/api` is accepted. Use your Immich email and password, or choose **API key**. For an SSO-only account, create a key in Immich with `album.read`, `asset.read` and `asset.view`.
 3. Select one or more albums under **Day**. To use a different set at night, choose albums under **Night**. Tap **Save albums** and keep the app open for the initial sync. Dayfold downloads each distinct photo once. Your previous collection stays on disk until the new one is ready.
 4. When night albums are selected, tap **Day starts** and **Night starts** to adjust the default 7 AM and 8 PM boundaries in the phone’s local time. Clear night albums to use the daytime rotation around the clock.
@@ -32,9 +32,13 @@ Dayfold uses private local copies of Immich's preview images. Videos, locked, hi
 
 ## Upgrading
 
-**Coming from 0.1 or 0.2?** Write down your album choices, exclusions and rotation settings. Sign out, uninstall the test build, then install 0.3.0 or later. Sign in again, select your albums, sync and reapply the live wallpaper. Uninstalling clears the app’s local data. Your originals stay in Immich.
+**Coming from 0.3.0 or earlier?** Starting with 0.3.1, Dayfold uses the application ID `com.joshfabean.dayfold`. Android installs this version alongside the old app. The two apps have separate logins, settings and photo caches.
 
-Android requires this one-time reinstall because 0.3.0 introduces Dayfold’s permanent release key. For subsequent GitHub releases, install the new APK over the existing app to keep your data.
+1. Note your old album selections, exclusions and rotation settings. Leave the old app installed while you switch.
+2. Install the new APK and tap **Open** in the installer to launch the new copy. Sign in, select your albums, sync and set the live wallpaper again.
+3. Replace any Dayfold widgets. After verifying the new wallpaper, sign out of the old app and remove it. Check the version in Android’s app info before uninstalling. Your originals stay in Immich.
+
+Future releases with the same application ID and signing key install over 0.3.1 and keep your local data.
 
 ## Privacy and compatibility
 

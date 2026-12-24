@@ -1,0 +1,1 @@
+Dayfold now uses the application ID com.joshfabean.dayfold. Android installs it alongside earlier versions. Note your settings, then sign in, sync your albums and set the wallpaper in the new app. Replace any old Dayfold widgets. Once everything works, you can remove the old app.

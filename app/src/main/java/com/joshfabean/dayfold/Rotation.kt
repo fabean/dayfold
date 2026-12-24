@@ -1,4 +1,4 @@
-package com.bluedroplabs.dayfold
+package com.joshfabean.dayfold
 
 import java.time.LocalTime
 import java.time.ZonedDateTime

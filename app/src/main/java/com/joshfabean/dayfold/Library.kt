@@ -1,4 +1,4 @@
-package com.bluedroplabs.dayfold
+package com.joshfabean.dayfold
 
 import android.app.job.JobInfo
 import android.app.job.JobParameters

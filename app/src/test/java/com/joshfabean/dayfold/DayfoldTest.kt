@@ -1,4 +1,4 @@
-package com.bluedroplabs.dayfold
+package com.joshfabean.dayfold
 
 import okhttp3.mockwebserver.*
 import org.json.JSONObject

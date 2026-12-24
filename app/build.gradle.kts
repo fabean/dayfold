@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.bluedroplabs.dayfold"
+    namespace = "com.joshfabean.dayfold"
     compileSdk = 36
     buildToolsVersion = "35.0.0"
     // Encrypted dependency metadata is randomized on each build.
@@ -14,11 +14,11 @@ android {
         includeInBundle = false
     }
     defaultConfig {
-        applicationId = "com.bluedroplabs.dayfold"
+        applicationId = "com.joshfabean.dayfold"
         minSdk = 28
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.3.1"
     }
     buildFeatures { compose = true }
     buildTypes {
