@@ -71,6 +71,9 @@ tasks.register<Exec>("signDayfoldRelease") {
         commandLine(
             signer.get().asFile, "sign", "--ks", store, "--ks-type", "PKCS12",
             "--ks-key-alias", "dayfold", "--ks-pass", "stdin", "--v4-signing-enabled", "false",
+            // Keep AGP zip alignment intact so the published signature can be copied onto a rebuild.
+            // Android 9+ supports v3. Skip the redundant JAR signature and its ZIP metadata.
+            "--alignment-preserved", "true", "--v1-signing-enabled", "false",
             "--out", dir.resolve(outputName), dir.resolve("app-release-unsigned.apk")
         )
     }
